@@ -120,6 +120,7 @@ class SeedSelectSeedView(View):
                 verify single sig addr or sign message).
     """
     SCAN_SEED = ButtonOption("Scan a seed", SeedSignerIconConstants.QRCODE)
+    SCAN_HANDWRITTEN = ButtonOption("Scan written seed", FontAwesomeIconConstants.CAMERA)
     BITBOX_BACKUP = ButtonOption("BitBox02 backup", SeedSignerIconConstants.MICROSD)
     PASSPORT_BACKUP = ButtonOption("Passport backup", SeedSignerIconConstants.MICROSD)
     TAPSIGNER_BACKUP = ButtonOption("TAPSIGNER backup", SeedSignerIconConstants.MICROSD)
@@ -169,6 +170,8 @@ class SeedSelectSeedView(View):
             button_data.append(self.SATOCHIP)
 
         button_data.append(self.SCAN_SEED)
+        if self.settings.get_value(SettingsConstants.SETTING__HANDWRITTEN_SEEDS) == SettingsConstants.OPTION__ENABLED:
+            button_data.append(self.SCAN_HANDWRITTEN)
         if self.settings.get_value(SettingsConstants.SETTING__BITBOX_BACKUP) == SettingsConstants.OPTION__ENABLED:
             button_data.append(self.BITBOX_BACKUP)
         if self.settings.get_value(SettingsConstants.SETTING__PASSPORT_BACKUP) == SettingsConstants.OPTION__ENABLED:
@@ -233,6 +236,10 @@ class SeedSelectSeedView(View):
             from seedsigner.views.scan_views import ScanView
             return Destination(ScanView)
 
+        if button_data[selected_menu_num] == self.SCAN_HANDWRITTEN:
+            from seedsigner.views.handwritten_views import HandwrittenScanView
+            return Destination(HandwrittenScanView)
+
         if button_data[selected_menu_num] == self.BITBOX_BACKUP:
             return Destination(SeedBitbox02BackupSelectView)
 
@@ -263,6 +270,7 @@ class SeedSelectSeedView(View):
 ****************************************************************************"""
 class LoadSeedView(View):
     SEED_QR = ButtonOption(" Scan a SeedQR", SeedSignerIconConstants.QRCODE)
+    SCAN_HANDWRITTEN = ButtonOption("Scan written seed", FontAwesomeIconConstants.CAMERA)
     TYPE_12WORD = ButtonOption("Enter 12-word seed", FontAwesomeIconConstants.KEYBOARD, return_data=12)
     TYPE_15WORD = ButtonOption("Enter 15-word seed", FontAwesomeIconConstants.KEYBOARD, return_data=15)
     TYPE_18WORD = ButtonOption("Enter 18-word seed", FontAwesomeIconConstants.KEYBOARD, return_data=18)
@@ -290,6 +298,8 @@ class LoadSeedView(View):
 
         # Start with the option to scan a SeedQR
         button_data = [self.SEED_QR]
+        if self.settings.get_value(SettingsConstants.SETTING__HANDWRITTEN_SEEDS) == SettingsConstants.OPTION__ENABLED:
+            button_data.append(self.SCAN_HANDWRITTEN)
         button_data.extend([options[l] for l in seed_lengths])
 
         if self.settings.get_value(SettingsConstants.SETTING__SMARTCARD_SUPPORT) == SettingsConstants.OPTION__ENABLED:
@@ -331,6 +341,10 @@ class LoadSeedView(View):
         if button_data[selected_menu_num] == self.SEED_QR:
             from .scan_views import ScanSeedQRView
             return Destination(ScanSeedQRView)
+
+        elif button_data[selected_menu_num] == self.SCAN_HANDWRITTEN:
+            from .handwritten_views import HandwrittenScanView
+            return Destination(HandwrittenScanView)
 
         elif button_data[selected_menu_num] in [self.TYPE_12WORD, self.TYPE_15WORD, self.TYPE_18WORD, self.TYPE_21WORD, self.TYPE_24WORD]:
             self.controller.storage.init_pending_mnemonic(num_words=button_data[selected_menu_num].return_data)

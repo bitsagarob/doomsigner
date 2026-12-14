@@ -17,6 +17,13 @@ Then make the `seedsigner` python module visible/importable to the tests by inst
 pip3 install -e .
 ```
 
+Build the C library of the handwritten seed reader (needs a C compiler and make).
+Without it the handwriting engine tests skip, and the regression set
+(`tests/test_handwriting_regression.py`, which runs when numpy is installed) fails:
+```bash
+make -C src/seedsigner/helpers/handwriting/native
+```
+
 ## Running all tests, calculating overall test coverage
 tldr: just run the convenience script from the project root:
 

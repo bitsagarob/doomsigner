@@ -524,6 +524,7 @@ class SettingsConstants:
     SETTING__AEZEED_SEEDS = "aezeed_seeds"
     SETTING__SLIP39_EXTENDABLE = "slip39_extendable"
     SETTING__ELECTRUM_SEEDS = "electrum_seeds"
+    SETTING__HANDWRITTEN_SEEDS = "handwritten_seeds"
     SETTING__BITBOX_BACKUP = "bitbox_backup"
     SETTING__PASSPORT_BACKUP = "passport_backup"
     SETTING__TAPSIGNER_BACKUP = "tapsigner_backup"
@@ -1129,6 +1130,13 @@ class SettingsDefinition:
                       abbreviated_name="electrum",
                       display_name=_mft("Electrum seeds"),
                       help_text=_mft("Native Segwit only"),
+                      visibility=SettingsConstants.VISIBILITY__ADVANCED,
+                      default_value=SettingsConstants.OPTION__DISABLED),
+
+        SettingsEntry(category=SettingsConstants.CATEGORY__FEATURES,
+                      attr_name=SettingsConstants.SETTING__HANDWRITTEN_SEEDS,
+                      abbreviated_name="handwritten",
+                      display_name=_mft("Handwritten seeds"),
                       visibility=SettingsConstants.VISIBILITY__ADVANCED,
                       default_value=SettingsConstants.OPTION__DISABLED),
         

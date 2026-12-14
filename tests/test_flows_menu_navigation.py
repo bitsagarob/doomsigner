@@ -139,6 +139,7 @@ class TestMenuNavigationFlows(FlowTest):
             (SettingsConstants.SETTING__SPECTER_DIY_SUPPORT,SettingsConstants.OPTION__ENABLED),
             (SettingsConstants.SETTING__AEZEED_SEEDS,       SettingsConstants.OPTION__ENABLED),
             (SettingsConstants.SETTING__ELECTRUM_SEEDS,     SettingsConstants.OPTION__ENABLED),
+            (SettingsConstants.SETTING__HANDWRITTEN_SEEDS,  SettingsConstants.OPTION__ENABLED),
             (SettingsConstants.SETTING__BITBOX_BACKUP,      SettingsConstants.OPTION__ENABLED),
             (SettingsConstants.SETTING__PASSPORT_BACKUP,    SettingsConstants.OPTION__ENABLED),
             (SettingsConstants.SETTING__TAPSIGNER_BACKUP,   SettingsConstants.OPTION__ENABLED),
@@ -585,6 +586,9 @@ class TestMenuNavigationFlows(FlowTest):
 
     def test_load_seed_scan_qr(self):
         self._load_seed_flow(seed_views.LoadSeedView.SEED_QR)
+
+    def test_load_seed_handwritten(self):
+        self._load_seed_flow(seed_views.LoadSeedView.SCAN_HANDWRITTEN)
 
     def test_load_seed_12_word(self):
         self._load_seed_flow(seed_views.LoadSeedView.TYPE_12WORD)

@@ -22,3 +22,6 @@ settings.json
 /microsd
 build/
 *.FCBak
+
+# Native library of the handwriting reader (built with make)
+src/seedsigner/helpers/handwriting/native/libhandwriting.so
