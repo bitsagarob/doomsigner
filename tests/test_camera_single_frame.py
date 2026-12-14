@@ -119,3 +119,66 @@ def test_backend_without_a_frame_yet():
     assert camera.read_single_frame_preview((320, 240)).size == (240, 320)
     with pytest.raises(camera_module.CameraConnectionError):
         camera.capture_jpeg()
+
+
+class PiCameraModule:
+    """ A picamera module whose PiCamera refuses the resolutions in `refused`. """
+    def __init__(self, refused=(), fail_first=0):
+        self.refused, self.fail_first, self.opened, self.closed = set(refused), fail_first, [], 0
+        module = self
+
+        class PiCamera(FakePiCamera):
+            def __init__(self, resolution, framerate):
+                if module.fail_first:
+                    module.fail_first -= 1
+                    raise RuntimeError("Failed to enable connection: Out of resources")
+                if tuple(resolution) in module.refused:
+                    raise RuntimeError("Failed to enable connection: Out of resources")
+                super().__init__()
+                module.opened.append(tuple(resolution))
+
+            def start_preview(self):
+                pass
+
+            def close(self):
+                module.closed += 1
+
+        self.PiCamera = PiCamera
+
+
+def start_with_picamera(monkeypatch, picamera, resolution=(2592, 1944)) -> Camera:
+    monkeypatch.setitem(__import__("sys").modules, "picamera2", None)
+    monkeypatch.setitem(__import__("sys").modules, "picamera", picamera)
+    monkeypatch.setattr(camera_module.time, "sleep", lambda seconds: None)
+    camera = camera_with(None)
+    camera._video_stream = None
+    camera.start_single_frame_mode(resolution=resolution, framerate=15)
+    return camera
+
+
+def test_picamera_that_fails_once_is_retried(monkeypatch):
+    picamera = PiCameraModule(fail_first=1)
+    start_with_picamera(monkeypatch, picamera)
+    assert picamera.opened == [(2592, 1944)]
+
+
+def test_full_resolution_refused_falls_back_to_the_binned_mode(monkeypatch):
+    picamera = PiCameraModule(refused={(2592, 1944)})
+    camera = start_with_picamera(monkeypatch, picamera)
+    assert picamera.opened == [camera_module.PICAMERA_BINNED_RESOLUTION]
+    # The photo still comes from the camera that opened
+    assert Image.open(io.BytesIO(camera.capture_jpeg())).size == sensor_image().size
+
+
+def test_small_resolution_is_not_lowered(monkeypatch):
+    picamera = PiCameraModule(refused={(720, 480)})
+    with pytest.raises(RuntimeError):
+        start_with_picamera(monkeypatch, picamera, resolution=(720, 480))
+    assert picamera.opened == []
+
+
+def test_picamera_error_is_shown_instead_of_the_opencv_message(monkeypatch):
+    picamera = PiCameraModule(refused={(2592, 1944), (1296, 972)})
+    with pytest.raises(RuntimeError, match="PiCamera did not start: .*Out of resources"):
+        start_with_picamera(monkeypatch, picamera)
+    assert picamera.opened == []

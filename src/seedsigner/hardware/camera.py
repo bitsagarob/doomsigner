@@ -6,12 +6,20 @@ OpenCV. All callers use the same `Camera` interface.
 """
 
 import io
+import logging
+import time
 
 from PIL import Image, ImageOps
 
 from seedsigner.hardware.io_config import get_hardware_pin_mapping, runtime_profile_to_hardware_profile
 from seedsigner.models.settings import Settings, SettingsConstants
 from seedsigner.models.singleton import Singleton
+
+
+logger = logging.getLogger(__name__)
+
+# 2x2 binned sensor mode of the OV5647: the full field of view at half the resolution
+PICAMERA_BINNED_RESOLUTION = (1296, 972)
 
 
 class CameraConnectionError(Exception):
@@ -250,12 +258,31 @@ class Camera(Singleton):
 
         try:
             from picamera import PiCamera  # type: ignore
-
-            self._capture = PiCamera(resolution=resolution, framerate=framerate)
-            self._capture.start_preview()
-            return
         except Exception:
-            pass
+            PiCamera = None
+
+        if PiCamera is not None:
+            # The legacy camera stack can fail once just after the camera was released
+            # (VideoStream retries for the same reason), and can refuse the full
+            # 2592x1944 sensor mode for lack of GPU memory (gpu_mem=64 on the Pi
+            # images). Retry once, then use the 2x2 binned mode: same field of view.
+            attempts = [resolution, resolution]
+            if resolution[0] > PICAMERA_BINNED_RESOLUTION[0]:
+                attempts.append(PICAMERA_BINNED_RESOLUTION)
+            for attempt, size in enumerate(attempts):
+                if attempt:
+                    time.sleep(0.5)
+                try:
+                    self._capture = PiCamera(resolution=size, framerate=framerate)
+                    self._capture.start_preview()
+                    return
+                except Exception as e:
+                    logger.warning("PiCamera did not start at %sx%s: %r", size[0], size[1], e)
+                    if self._capture is not None:
+                        self._capture.close()
+                        self._capture = None
+                    error = e
+            raise RuntimeError(f"PiCamera did not start: {error!r}") from error
 
         try:
             import cv2  # type: ignore
