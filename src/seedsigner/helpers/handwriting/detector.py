@@ -1082,10 +1082,10 @@ def bridged_columns(boxes: list[Box]) -> tuple[list[list[Box]], list[list[Box]]]
             continue
         body = [b for i, row in enumerate(rows) if i not in removed for b in row]
         columns = group_lines([copy_box(b) for b in body])
-        if len(columns) < 2 or sum(len(c) for c in columns) not in page.SEED_LENGTHS:
+        if len(columns) < 2 or sum(len(c) for c in columns) not in page.seed_lengths():
             # columns too close for a corridor: a grid of words written in rows
             columns = grid_columns(body)
-            if columns is None or sum(len(c) for c in columns) not in page.SEED_LENGTHS:
+            if columns is None or sum(len(c) for c in columns) not in page.seed_lengths():
                 continue
         corridors = [(max(b.a1 for b in columns[i]), min(b.a0 for b in columns[i + 1])) for i in range(len(columns) - 1)]
         if any(c1 <= c0 for c0, c1 in corridors):
@@ -1117,10 +1117,10 @@ def word_columns(boxes: list[Box]) -> list[list[Box]] | None:
         valid number of words; None otherwise.
     """
     columns = group_lines([copy_box(b) for b in boxes])
-    if sum(len(c) for c in columns) in page.SEED_LENGTHS:
+    if sum(len(c) for c in columns) in page.seed_lengths():
         return columns
     for other in (grid_columns(boxes), aligned_columns(boxes)):
-        if other is not None and sum(len(c) for c in other) in page.SEED_LENGTHS:
+        if other is not None and sum(len(c) for c in other) in page.seed_lengths():
             return other
     return None
 
@@ -1421,7 +1421,7 @@ def anchored_slots(det: Detection, words: list[Box], numbers: list[Box]) -> dict
     flat = [s for column in grid for s in column]
     count = sum(s[1] for s in flat)
     reach = getattr(det, "ink_reach", None)
-    if count not in page.SEED_LENGTHS and reach is not None and reach.slots:
+    if count not in page.seed_lengths() and reach is not None and reach.slots:
         # words too faint for the word map: an empty slot holding strokes (InkReach.slot) on the line of the words is
         # taken as written, its extent that of the strokes, if the count then becomes valid
         heights = [s[0].h for s in flat if not s[3]]
@@ -1437,7 +1437,7 @@ def anchored_slots(det: Detection, words: list[Box], numbers: list[Box]) -> dict
             if found is not None:
                 box.a0, box.a1 = found
                 inked.append((s, box))
-        if inked and count + len(inked) in page.SEED_LENGTHS:
+        if inked and count + len(inked) in page.seed_lengths():
             for s, box in inked:
                 s[0], s[1] = box, True
             count += len(inked)
@@ -1705,7 +1705,7 @@ def find_words(image: Image.Image, step=page.no_step, fingerprint=None, crossed:
     def add_candidate(g, boxes):
         columns = group_lines([copy_box(b) for b in boxes])
         n = sum(len(c) for c in columns)
-        if n not in page.SEED_LENGTHS:
+        if n not in page.seed_lengths():
             # boxes on a background much darker than that of the others are off the sheet (the table or the shadow
             # around it), boxes much taller than the others are objects around the sheet: never words
             h = float(np.median([b.h for b in boxes]))
@@ -1715,7 +1715,7 @@ def find_words(image: Image.Image, step=page.no_step, fingerprint=None, crossed:
                 groups[g] = boxes
                 columns = group_lines([copy_box(b) for b in boxes])
                 n = sum(len(c) for c in columns)
-        if n not in page.SEED_LENGTHS:
+        if n not in page.seed_lengths():
             # word kernels much smaller than the others are specks or text seen through the sheet: never words
             median = float(np.median([b.pixels for b in boxes]))
             specks = [b for b in boxes if b.pixels < SPECK * median]
@@ -1724,21 +1724,21 @@ def find_words(image: Image.Image, step=page.no_step, fingerprint=None, crossed:
                 groups[g] = boxes
                 columns = group_lines([copy_box(b) for b in boxes])
                 n = sum(len(c) for c in columns)
-        if n not in page.SEED_LENGTHS:
+        if n not in page.seed_lengths():
             # boxes much lower than the others are specks or text seen through the sheet
             h = float(np.median([b.h for b in boxes]))
             kept = [b for b in boxes if b.h >= MIN_HEIGHT_SHARE * h]
             if MIN_GROUP_WORDS <= len(kept) < len(boxes):
                 other = group_lines([copy_box(b) for b in kept])
-                if sum(len(c) for c in other) in page.SEED_LENGTHS:
+                if sum(len(c) for c in other) in page.seed_lengths():
                     groups[g], columns, n = kept, other, sum(len(c) for c in other)
-        if n not in page.SEED_LENGTHS and len(number_groups.get(g, [])) >= MIN_ANCHOR_NUMBERS:
+        if n not in page.seed_lengths() and len(number_groups.get(g, [])) >= MIN_ANCHOR_NUMBERS:
             # the numbers give the count of a document whose words are split or merged
             anchored = anchored_slots(det, boxes, number_groups[g])
-            if anchored and anchored["count"] in page.SEED_LENGTHS:
+            if anchored and anchored["count"] in page.seed_lengths():
                 n = anchored["count"]
         cut = g >= 0 and bool(det.cut_sides(g))
-        candidates.append((n in page.SEED_LENGTHS, not cut, n, g, columns))
+        candidates.append((n in page.seed_lengths(), not cut, n, g, columns))
 
     for g, boxes in list(groups.items()):
         if len(boxes) >= MIN_GROUP_WORDS:
@@ -1765,21 +1765,21 @@ def find_words(image: Image.Image, step=page.no_step, fingerprint=None, crossed:
     anchored = None
     if len(number_groups.get(g, [])) >= MIN_ANCHOR_NUMBERS:
         # empty slots filled by their ink only when the lines alone do not make a valid count
-        det.ink_reach.slots = not crossed and count not in page.SEED_LENGTHS
+        det.ink_reach.slots = not crossed and count not in page.seed_lengths()
         anchored = anchored_slots(det, groups[g], number_groups[g])
-        if anchored and anchored["count"] in page.SEED_LENGTHS \
-                and (count not in page.SEED_LENGTHS or anchored["count"] == count):
+        if anchored and anchored["count"] in page.seed_lengths() \
+                and (count not in page.seed_lengths() or anchored["count"] == count):
             columns, count = anchored["columns"], anchored["count"]
         else:
             anchored = None
     if anchored is None:
         grid = grid_columns(groups[g])
-        if grid is not None and sum(len(c) for c in grid) in page.SEED_LENGTHS \
-                and (count not in page.SEED_LENGTHS or len(grid) > len(columns)):
+        if grid is not None and sum(len(c) for c in grid) in page.seed_lengths() \
+                and (count not in page.seed_lengths() or len(grid) > len(columns)):
             columns, count = grid, sum(len(c) for c in grid)
-    if anchored is None and count not in page.SEED_LENGTHS:
+    if anchored is None and count not in page.seed_lengths():
         aligned = aligned_columns(groups[g])
-        if aligned is not None and sum(len(c) for c in aligned) in page.SEED_LENGTHS:
+        if aligned is not None and sum(len(c) for c in aligned) in page.seed_lengths():
             columns, count = aligned, sum(len(c) for c in aligned)
     bridged_rows = []
     if anchored is None and not crossed:
@@ -1799,23 +1799,23 @@ def find_words(image: Image.Image, step=page.no_step, fingerprint=None, crossed:
                 if fingerprint.role(crops)[0] is None:
                     bridged = None
                     break
-        if bridged is not None and (count not in page.SEED_LENGTHS or len(bridged[0]) > len(columns)):
+        if bridged is not None and (count not in page.seed_lengths() or len(bridged[0]) > len(columns)):
             columns, count = bridged[0], sum(len(c) for c in bridged[0])
             bridged_rows = bridged[1]
     in_rows = False
-    if g < 0 and anchored is None and count not in page.SEED_LENGTHS:
+    if g < 0 and anchored is None and count not in page.seed_lengths():
         for chained in (False, True):
             rows = row_words(groups[g], chained)
-            if rows is not None and sum(len(r) for r in rows) in page.SEED_LENGTHS:
+            if rows is not None and sum(len(r) for r in rows) in page.seed_lengths():
                 # words written in rows: each row is taken as a column, read in that order only; rows followed from
                 # box to box (slanted rows close to each other) only if the rows as lines do not give a valid count
                 columns, count, in_rows = rows, sum(len(r) for r in rows), True
                 break
-    if g < 0 and count not in page.SEED_LENGTHS and len(columns) > 1:
+    if g < 0 and count not in page.seed_lengths() and len(columns) > 1:
         # short columns mostly on the frame are text of another sheet
         kept = [c for c in columns if len(c) >= MIN_COLUMN_LINES
                 and 2 * sum(touches_frame(det.to_photo(b.quad()), image.size, 8) for b in c) < len(c)]
-        if kept and sum(len(c) for c in kept) in page.SEED_LENGTHS:
+        if kept and sum(len(c) for c in kept) in page.seed_lengths():
             columns, count = kept, sum(len(c) for c in kept)
     # every line extended by the ink of its row, up to the boxes around it (words found only by the ink of an empty
     # numbered slot are left as found)
@@ -1863,10 +1863,10 @@ def find_words(image: Image.Image, step=page.no_step, fingerprint=None, crossed:
         if fingerprints:
             spare, others = fingerprints[0], fingerprints[1:]
             spare_first = removed_lines[0]
-    elif g < 0 and anchored is None and count not in page.SEED_LENGTHS and fingerprint is not None:
+    elif g < 0 and anchored is None and count not in page.seed_lengths() and fingerprint is not None:
         # lines that may be a fingerprint written with the words: (line, its pieces, columns of the words without it)
         tried = []
-        if count - 1 in page.SEED_LENGTHS:
+        if count - 1 in page.seed_lengths():
             for c, i in page.spare_lines(columns):
                 line = columns[c][i]
                 rest = [[b for j, b in enumerate(column) if (k, j) != (c, i)] for k, column in enumerate(columns)]
@@ -1912,7 +1912,7 @@ def find_words(image: Image.Image, step=page.no_step, fingerprint=None, crossed:
             count = sum(len(c) for c in columns)
     at_edge = any(column_at_edge(c, size) for c in columns) \
         or any(touches_frame(det.to_photo(b.quad()), image.size) for c in columns for b in c)
-    if count not in page.SEED_LENGTHS:
+    if count not in page.seed_lengths():
         raise WordsNotFound(f"{count} lines found", at_edge=at_edge, line_count=count, card=g >= 0 and at_edge)
     lines = [b for c in columns for b in c]
     spare_line = spare_first

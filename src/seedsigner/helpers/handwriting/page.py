@@ -3,10 +3,35 @@
     (WordsNotFound), shared by the word detector (detector.py) and the reading
     (__init__.py).
 """
+import contextlib
+import contextvars
+
 import numpy as np
 from PIL import Image
 
 SEED_LENGTHS = (12, 15, 18, 21, 24)
+
+_seed_lengths = contextvars.ContextVar("seed_lengths", default=SEED_LENGTHS)
+
+
+def seed_lengths() -> tuple[int, ...]:
+    """The numbers of words the reading in progress accepts (see word_count)."""
+    return _seed_lengths.get()
+
+
+@contextlib.contextmanager
+def word_count(count: int | None):
+    """
+        Within the block, the detector only accepts documents of `count` words
+        (one of SEED_LENGTHS), or any of SEED_LENGTHS when `count` is None.
+    """
+    if count is not None and count not in SEED_LENGTHS:
+        raise ValueError(f"A seed has {SEED_LENGTHS} words, not {count}")
+    token = _seed_lengths.set(SEED_LENGTHS if count is None else (count,))
+    try:
+        yield
+    finally:
+        _seed_lengths.reset(token)
 
 
 

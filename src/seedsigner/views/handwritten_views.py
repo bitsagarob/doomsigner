@@ -2,7 +2,8 @@
 Loads a seed from a photo of its handwritten words: a SeedSigner 12-word or 24-word
 seed card, or a free list of words.
 
-Flow: photo (HandwrittenScanView), reading (HandwrittenReadView), result
+Flow: number of words (HandwrittenWordCountView), photo (HandwrittenScanView),
+reading (HandwrittenReadView), result
 (HandwrittenStatusView: verified by the fingerprint written with the words, or else a
 trust level), review of every word, with each uncertain word confirmed (HandwrittenReviewView,
 HandwrittenWordView, HandwrittenWordEntryView), the fingerprint to write next to the words
@@ -24,6 +25,7 @@ from seedsigner.gui.screens.seed_screens import SeedMnemonicEntryScreen
 from seedsigner.hardware.camera import Camera
 from seedsigner.helpers.l10n import mark_for_translation as _mft
 from seedsigner.models.seed import InvalidSeedException, Seed
+from seedsigner.models.settings_definition import SettingsConstants
 from seedsigner.views.view import BackStackView, Destination, MainMenuView, View
 
 
@@ -67,7 +69,38 @@ def load_engine():
 
 
 
+class HandwrittenWordCountView(View):
+    """
+    Asks how many words the seed has: the reading then only accepts a document of that
+    many words. "Detect the count" accepts any seed length.
+    """
+    DETECT = ButtonOption("Detect the count")
+
+    def run(self):
+        lengths = self.settings.get_value(SettingsConstants.SETTING__SEED_WORD_LENGTHS)
+        button_data = [ButtonOptionWithoutTranslation(_("{} words").format(n), return_data=n) for n in lengths]
+        button_data.append(self.DETECT)
+
+        selected_menu_num = self.run_screen(
+            ButtonListScreen,
+            title=_("How many words?"),
+            button_data=button_data,
+        )
+
+        if selected_menu_num == RET_CODE__BACK_BUTTON:
+            return Destination(BackStackView)
+
+        return Destination(HandwrittenScanView, view_args={"word_count": button_data[selected_menu_num].return_data})
+
+
+
 class HandwrittenScanView(View):
+    """`word_count`: number of words the user said the seed has, or None to detect it."""
+    def __init__(self, word_count: int | None = None):
+        super().__init__()
+        self.word_count = word_count
+
+
     def run(self):
         # The word models are loaded while the photo is framed: the preview is limited by
         # the camera, not by the processor
@@ -78,7 +111,7 @@ class HandwrittenScanView(View):
         if photo == RET_CODE__BACK_BUTTON:
             return Destination(BackStackView)
 
-        return Destination(HandwrittenReadView, view_args={"photo": photo})
+        return Destination(HandwrittenReadView, view_args={"photo": photo, "word_count": self.word_count})
 
 
 
@@ -88,10 +121,12 @@ class HandwrittenReadView(View):
     Removed from the back_stack once done, which releases the photo.
 
     `photo`: JPEG data from the camera, decoded in the reading thread.
+    `word_count`: number of words the user said the seed has, or None to detect it.
     """
-    def __init__(self, photo: bytes):
+    def __init__(self, photo: bytes, word_count: int | None = None):
         super().__init__()
         self.photo = photo
+        self.word_count = word_count
 
 
     def run(self):
@@ -102,13 +137,15 @@ class HandwrittenReadView(View):
         def read_function(screen):
             photo = Camera.get_instance().decode_frame(self.photo, expand=True, grayscale=True)
             screen.show_photo(photo)
-            return read_seed(photo, progress=screen.report_progress, on_word=screen.show_word, on_stage=screen.show_stage)
+            return read_seed(photo, progress=screen.report_progress, on_word=screen.show_word, on_stage=screen.show_stage,
+                             word_count=self.word_count)
 
         try:
             reading = self.run_screen(HandwrittenReadingScreen, read_function=read_function)
         except WordsNotFound as e:
             return Destination(HandwrittenReadFailedView, view_args={"at_edge": e.at_edge, "line_count": e.line_count, "card": e.card,
-                                                                     "small": getattr(e, "small", False)}, skip_current_view=True)
+                                                                     "small": getattr(e, "small", False),
+                                                                     "word_count": self.word_count}, skip_current_view=True)
 
         return Destination(HandwrittenStatusView, view_args={"review": HandwrittenReview(reading)}, skip_current_view=True)
 
@@ -120,16 +157,19 @@ class HandwrittenReadFailedView(View):
     `line_count`: number of words found, when it is not a valid seed length.
     `card`: the words are those of a seed card, part of which is out of the photo.
     `small`: faint writing was seen, too small in the photo to be read.
+    `word_count`: number of words the user said the seed has, or None.
     """
     RETAKE = ButtonOption("Retake photo", FontAwesomeIconConstants.CAMERA)
     CANCEL = ButtonOption("Cancel")
 
-    def __init__(self, at_edge: bool = False, line_count: int = 0, card: bool = False, small: bool = False):
+    def __init__(self, at_edge: bool = False, line_count: int = 0, card: bool = False, small: bool = False,
+                 word_count: int | None = None):
         super().__init__()
         self.at_edge = at_edge
         self.line_count = line_count
         self.card = card
         self.small = small
+        self.word_count = word_count
 
 
     def run(self):
@@ -142,6 +182,10 @@ class HandwrittenReadFailedView(View):
         elif self.small:
             status_headline = _("Words too small")
             text = _("Move the camera closer so the words fill more of the photo, with good light and no blur.")
+        elif self.word_count:
+            # The line count can include a fingerprint or a title line: not shown
+            status_headline = _("{} words not found").format(self.word_count)
+            text = _("Fit all {} words in the photo, in good light.").format(self.word_count)
         elif self.line_count:
             status_headline = _("{} words found").format(self.line_count)
             text = _("A seed has 12, 15, 18, 21 or 24 words. Check that none is missing.")

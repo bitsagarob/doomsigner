@@ -106,6 +106,7 @@ class TestHandwrittenSeedToSeedKeeper(FlowTest):
             FlowStep(MainMenuView, button_data_selection=MainMenuView.SEEDS),
             FlowStep(seed_views.SeedsMenuView, is_redirect=True),
             FlowStep(seed_views.LoadSeedView, button_data_selection=seed_views.LoadSeedView.SCAN_HANDWRITTEN),
+            FlowStep(handwritten_views.HandwrittenWordCountView, screen_return_value=0),  # 12 words
             FlowStep(handwritten_views.HandwrittenScanView, screen_return_value=photo),
             FlowStep(handwritten_views.HandwrittenReadView, before_run=read_with_engine),
             FlowStep(handwritten_views.HandwrittenStatusView, button_data_selection=handwritten_views.HandwrittenStatusView.REVIEW),

@@ -32,7 +32,7 @@ import threading
 import numpy as np
 from PIL import Image
 
-from . import detector, fingerprint
+from . import detector, fingerprint, page
 from .checksum import Analysis, MIN_PLAUSIBLE_SEED, MIN_SEED_PROBABILITY
 from .decoder import number_probabilities
 from .page import WordsNotFound
@@ -1021,7 +1021,20 @@ def guard(reading: SeedReading):
 
 
 
-def read_seed(image: Image.Image, progress=None, on_word=None, on_stage=None) -> SeedReading:
+def read_seed(image: Image.Image, progress=None, on_word=None, on_stage=None,
+              word_count: int | None = None) -> SeedReading:
+    """
+        Reads the seed written on `image`; see _read_seed. `word_count`: the
+        number of words the user says the seed has (one of page.SEED_LENGTHS):
+        the detector then only accepts a document of that many words, or else
+        raises WordsNotFound. None accepts any seed length.
+    """
+    with page.word_count(word_count):
+        return _read_seed(image, progress, on_word, on_stage)
+
+
+
+def _read_seed(image: Image.Image, progress, on_word, on_stage) -> SeedReading:
     """
         Reads the seed written on `image` (upright photo, full resolution).
         `progress(fraction)` is called as the reading goes, at least every

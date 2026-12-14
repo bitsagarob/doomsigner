@@ -544,10 +544,12 @@ def generate_screenshots(locale):
                 ScreenshotConfig(seed_views.SeedElectrumMnemonicStartView),
             ],
             "Handwritten Seed Views": [
+                ScreenshotConfig(handwritten_views.HandwrittenWordCountView),
                 ScreenshotConfig(handwritten_views.HandwrittenReadView, dict(photo=None)),
                 ScreenshotConfig(handwritten_views.HandwrittenReadFailedView),
                 ScreenshotConfig(handwritten_views.HandwrittenReadFailedView, dict(at_edge=True), screenshot_name="HandwrittenReadFailedView_at_edge"),
                 ScreenshotConfig(handwritten_views.HandwrittenReadFailedView, dict(line_count=11), screenshot_name="HandwrittenReadFailedView_line_count"),
+                ScreenshotConfig(handwritten_views.HandwrittenReadFailedView, dict(line_count=13, word_count=24), screenshot_name="HandwrittenReadFailedView_word_count"),
                 ScreenshotConfig(handwritten_views.HandwrittenStatusView, dict(review=handwritten_review_valid), screenshot_name="HandwrittenStatusView_high"),
                 ScreenshotConfig(handwritten_views.HandwrittenStatusView, dict(review=handwritten_review_uncertain), screenshot_name="HandwrittenStatusView_medium"),
                 ScreenshotConfig(handwritten_views.HandwrittenStatusView, dict(review=handwritten_review_low), screenshot_name="HandwrittenStatusView_low"),

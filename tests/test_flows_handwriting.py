@@ -99,6 +99,7 @@ class TestHandwritingFlows(FlowTest):
             FlowStep(MainMenuView, button_data_selection=MainMenuView.SEEDS),
             FlowStep(seed_views.SeedsMenuView, is_redirect=True),  # No seeds loaded: redirects to LoadSeedView
             FlowStep(seed_views.LoadSeedView, button_data_selection=seed_views.LoadSeedView.SCAN_HANDWRITTEN),
+            FlowStep(handwritten_views.HandwrittenWordCountView, button_data_selection=handwritten_views.HandwrittenWordCountView.DETECT),
             FlowStep(handwritten_views.HandwrittenScanView, screen_return_value=make_photo()),
             FlowStep(handwritten_views.HandwrittenReadView, screen_return_value=reading),
         ]
@@ -247,7 +248,7 @@ class TestHandwritingFlows(FlowTest):
         from seedsigner.controller import Controller
         self.run_sequence([
             FlowStep(seed_views.SeedSelectSeedView, button_data_selection=seed_views.SeedSelectSeedView.SCAN_HANDWRITTEN),
-            FlowStep(handwritten_views.HandwrittenScanView),
+            FlowStep(handwritten_views.HandwrittenWordCountView),
         ], initial_destination_view_args=dict(flow=Controller.FLOW__VERIFY_SINGLESIG_ADDR))
 
 
@@ -413,9 +414,50 @@ class TestHandwritingFlows(FlowTest):
             FlowStep(MainMenuView, button_data_selection=MainMenuView.SEEDS),
             FlowStep(seed_views.SeedsMenuView, is_redirect=True),
             FlowStep(seed_views.LoadSeedView, button_data_selection=seed_views.LoadSeedView.SCAN_HANDWRITTEN),
+            FlowStep(handwritten_views.HandwrittenWordCountView, button_data_selection=handwritten_views.HandwrittenWordCountView.DETECT),
             FlowStep(handwritten_views.HandwrittenScanView, screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(handwritten_views.HandwrittenWordCountView, screen_return_value=RET_CODE__BACK_BUTTON),
             FlowStep(seed_views.LoadSeedView),
         ])
+
+
+    def test_word_count_reaches_the_reader_and_the_failure_screen(self):
+        """
+        The number of words chosen before the photo is passed to the scan, the reading
+        and, when the words are not found, the failure screen; a retake keeps it.
+        """
+        def expects_24(view):
+            assert view.word_count == 24
+
+        failure = WordsNotFound("12 lines found", line_count=12)
+        self.run_sequence([
+            FlowStep(MainMenuView, button_data_selection=MainMenuView.SEEDS),
+            FlowStep(seed_views.SeedsMenuView, is_redirect=True),
+            FlowStep(seed_views.LoadSeedView, button_data_selection=seed_views.LoadSeedView.SCAN_HANDWRITTEN),
+            FlowStep(handwritten_views.HandwrittenWordCountView, screen_return_value=1),  # [12 words, 24 words, Detect]
+            FlowStep(handwritten_views.HandwrittenScanView, before_run=expects_24, screen_return_value=make_photo()),
+            FlowStep(handwritten_views.HandwrittenReadView, before_run=expects_24, screen_return_value=failure),
+            FlowStep(handwritten_views.HandwrittenReadFailedView, before_run=expects_24,
+                     button_data_selection=handwritten_views.HandwrittenReadFailedView.RETAKE),
+            FlowStep(handwritten_views.HandwrittenScanView, before_run=expects_24, screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(handwritten_views.HandwrittenWordCountView),
+        ])
+
+
+    def test_word_count_choices_follow_the_seed_lengths_setting(self):
+        self.settings.set_value(SettingsConstants.SETTING__SEED_WORD_LENGTHS, [12, 15, 24])
+        view = handwritten_views.HandwrittenWordCountView()
+        with patch.object(View, "run_screen", return_value=RET_CODE__BACK_BUTTON) as run_screen:
+            view.run()
+        labels = [button.button_label for button in run_screen.call_args.kwargs["button_data"]]
+        assert labels == ["12 words", "15 words", "24 words", "Detect the count"]
+
+
+    def test_failure_screen_names_the_word_count(self):
+        view = handwritten_views.HandwrittenReadFailedView(line_count=13, word_count=24)
+        with patch.object(View, "run_screen", return_value=1) as run_screen:
+            view.run()
+        assert run_screen.call_args.kwargs["status_headline"] == "24 words not found"
 
 
     def test_read_function_calls_engine(self):
@@ -437,7 +479,7 @@ class TestHandwritingFlows(FlowTest):
         assert photo.mode == "L" and photo.size == (1944, 2592)
         screen.show_photo.assert_called_once_with(photo)
         engine.read_seed.assert_called_once_with(photo, progress=screen.report_progress, on_word=screen.show_word,
-                                                  on_stage=screen.show_stage)
+                                                  on_stage=screen.show_stage, word_count=None)
         assert destination.View_cls == handwritten_views.HandwrittenStatusView
         assert destination.view_args["review"].reading is reading
         assert destination.skip_current_view

@@ -237,8 +237,8 @@ class SeedSelectSeedView(View):
             return Destination(ScanView)
 
         if button_data[selected_menu_num] == self.SCAN_HANDWRITTEN:
-            from seedsigner.views.handwritten_views import HandwrittenScanView
-            return Destination(HandwrittenScanView)
+            from seedsigner.views.handwritten_views import HandwrittenWordCountView
+            return Destination(HandwrittenWordCountView)
 
         if button_data[selected_menu_num] == self.BITBOX_BACKUP:
             return Destination(SeedBitbox02BackupSelectView)
@@ -343,8 +343,8 @@ class LoadSeedView(View):
             return Destination(ScanSeedQRView)
 
         elif button_data[selected_menu_num] == self.SCAN_HANDWRITTEN:
-            from .handwritten_views import HandwrittenScanView
-            return Destination(HandwrittenScanView)
+            from .handwritten_views import HandwrittenWordCountView
+            return Destination(HandwrittenWordCountView)
 
         elif button_data[selected_menu_num] in [self.TYPE_12WORD, self.TYPE_15WORD, self.TYPE_18WORD, self.TYPE_21WORD, self.TYPE_24WORD]:
             self.controller.storage.init_pending_mnemonic(num_words=button_data[selected_menu_num].return_data)
