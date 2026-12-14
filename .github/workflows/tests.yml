@@ -55,6 +55,9 @@ jobs:
           sudo apt-get install -y gnupg2 pinentry-curses pinentry-tty libzbar0 libpcsclite-dev pcscd swig
           python -m pip install --upgrade pip
           pip install -r requirements.txt -r tests/requirements.txt
+          # The handwriting reader needs the real numpy, as on the device; without
+          # it tests/base.py stands in a MagicMock and the reader loads no weights.
+          pip install "numpy>=2.2.6"
           # requirements-l10n.txt is hash-locked (SeedSigner OS installs it
           # during image builds). It needs its own pip invocation: one hashed
           # requirement makes pip demand hashes for everything else in the
@@ -140,13 +143,17 @@ jobs:
       - name: Compile translations
         run: python setup.py compile_catalog
       - name: Build the handwriting C library
-        # As in the test job. Windows runners have MinGW gcc, whose make is mingw32-make.
-        run: |
-          MAKE="$(command -v make || command -v mingw32-make)"
-          "$MAKE" -C src/seedsigner/helpers/handwriting/native CC=gcc
+        # As in the test job. Not on Windows: the reader's vectors are checked bit for
+        # bit, and MinGW's expf/logf round differently from glibc (the device's libc).
+        if: runner.os != 'Windows'
+        run: make -C src/seedsigner/helpers/handwriting/native
       - name: Test with pytest
         run: |
-          python -m pytest \
+          skip=()
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            skip=(--ignore-glob='*test_handwriting*' --ignore-glob='*test_flows_handwriting*')
+          fi
+          python -m pytest "${skip[@]}" \
             --color=yes \
             --cov=seedsigner \
             --cov-append \
