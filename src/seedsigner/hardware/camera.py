@@ -24,6 +24,7 @@ class Camera(Singleton):
 
     _video_stream = None
     _capture = None
+    _preview_frames = None
     _camera_rotation = None
     _camera_index = 0
     _runtime_profile = "desktop"
@@ -206,7 +207,7 @@ class Camera(Singleton):
             self._video_stream.stop()
             self._video_stream = None
 
-    def start_single_frame_mode(self, resolution=(720, 480)):
+    def start_single_frame_mode(self, resolution=(720, 480), framerate=24):
         """Prepare a backend for one-shot still capture."""
         if self._video_stream is not None:
             self.stop_video_stream_mode()
@@ -250,7 +251,7 @@ class Camera(Singleton):
         try:
             from picamera import PiCamera  # type: ignore
 
-            self._capture = PiCamera(resolution=resolution, framerate=24)
+            self._capture = PiCamera(resolution=resolution, framerate=framerate)
             self._capture.start_preview()
             return
         except Exception:
@@ -267,8 +268,14 @@ class Camera(Singleton):
         self._capture.set(cv2.CAP_PROP_FRAME_WIDTH, resolution[0])
         self._capture.set(cv2.CAP_PROP_FRAME_HEIGHT, resolution[1])
 
-    def capture_frame(self):
-        """Capture a single frame as a PIL image from the active backend."""
+    def _uses_picamera(self) -> bool:
+        """True for the legacy PiCamera backend: JPEG stills and a video port for previews."""
+        return (hasattr(self._capture, "capture")
+                and not hasattr(self._capture, "capture_array")
+                and not (hasattr(self._capture, "read") and hasattr(self._capture, "stop")))
+
+    def _capture_image(self):
+        """One still from the active backend, before rotation, or None if it has no frame yet."""
         if self._capture is None:
             raise Exception("Must call start_single_frame_mode first.")
 
@@ -292,16 +299,7 @@ class Camera(Singleton):
                 image = Image.fromarray(frame.astype("uint8"), "RGB")
 
         elif hasattr(self._capture, "capture"):
-            self._capture.shutter_speed = self._capture.exposure_speed
-            self._capture.exposure_mode = "off"
-            gains = self._capture.awb_gains
-            self._capture.awb_mode = "off"
-            self._capture.awb_gains = gains
-
-            stream = io.BytesIO()
-            self._capture.capture(stream, format="jpeg")
-            stream.seek(0)
-            image = Image.open(stream)
+            image = Image.open(io.BytesIO(self.capture_jpeg()))
 
         else:
             import cv2  # type: ignore
@@ -312,12 +310,84 @@ class Camera(Singleton):
             frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             image = Image.fromarray(frame.astype("uint8"), "RGB")
 
+        return image
+
+    def capture_frame(self):
+        """Capture a single frame as a PIL image from the active backend."""
+        image = self._capture_image()
+        if image is None:
+            return None
         if self._is_raspberry_pi_profile(self._runtime_profile):
             image = image.convert("L").convert("RGB")
         return image.rotate(90 + self._camera_rotation)
 
+    def capture_jpeg(self) -> bytes:
+        """
+        Takes a still photo and returns it as JPEG data, to be decoded by `decode_frame()`.
+        """
+        if self._capture is None:
+            raise Exception("Must call start_single_frame_mode first.")
+
+        stream = io.BytesIO()
+        if not self._uses_picamera():
+            image = self._capture_image()
+            if image is None:
+                raise CameraConnectionError()
+            image.convert("RGB").save(stream, format="JPEG", quality=95)
+            return stream.getvalue()
+
+        self._capture.shutter_speed = self._capture.exposure_speed
+        self._capture.exposure_mode = "off"
+        gains = self._capture.awb_gains
+        self._capture.awb_mode = "off"
+        self._capture.awb_gains = gains
+        self._capture.capture(stream, format="jpeg")
+        return stream.getvalue()
+
+    def decode_frame(self, jpeg: bytes, expand=False, grayscale=False) -> Image.Image:
+        """
+        Upright image of a photo from `capture_jpeg()`. `grayscale` only decodes the
+        luminance, about three times faster.
+        """
+        image = Image.open(io.BytesIO(jpeg))
+        if grayscale:
+            image.draft("L", image.size)
+        return image.rotate(90 + self._camera_rotation, expand=expand)
+
+    def read_single_frame_preview(self, resolution=(320, 240)):
+        """
+        Returns a downscaled frame of the camera opened by start_single_frame_mode, with
+        the same field of view as `capture_jpeg()`, so that the still matches the preview.
+        """
+        if self._capture is None:
+            raise Exception("Must call start_single_frame_mode first.")
+
+        if not self._uses_picamera():
+            frame = self._capture_image()
+            if frame is None:
+                frame = Image.new("RGB", resolution)
+            else:
+                frame = frame.convert("RGB")
+                frame.thumbnail(resolution)
+            return frame.rotate(90 + self._camera_rotation, expand=True)
+
+        if self._preview_frames is None:
+            self._preview_stream = io.BytesIO()
+            self._preview_frames = self._capture.capture_continuous(
+                self._preview_stream, format="rgb", use_video_port=True, resize=resolution)
+            self._preview_resolution = resolution
+
+        next(self._preview_frames)
+        frame = Image.frombytes("RGB", self._preview_resolution, self._preview_stream.getvalue())
+        self._preview_stream.seek(0)
+        self._preview_stream.truncate()
+        return frame.rotate(90 + self._camera_rotation, expand=True)
+
     def stop_single_frame_mode(self):
         """Release single-frame backend resources."""
+        if self._preview_frames is not None:
+            self._preview_frames.close()
+            self._preview_frames = None
         if self._capture is not None:
             if hasattr(self._capture, "close"):
                 self._capture.close()
